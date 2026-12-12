@@ -1,0 +1,13 @@
+package com.example.ecommerce.inventory.service;
+import com.example.ecommerce.inventory.dto.InventoryDtos.*; import com.example.ecommerce.inventory.entity.*; import com.example.ecommerce.inventory.repository.*; import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional; import org.springframework.web.server.ResponseStatusException; import org.springframework.http.HttpStatus;
+@Service public class InventoryService {
+ private final InventoryRepository inventories; private final InventoryReservationRepository reservations;
+ public InventoryService(InventoryRepository i,InventoryReservationRepository r){inventories=i;reservations=r;}
+ @Transactional public Response create(CreateRequest req){if(inventories.findByProductId(req.productId()).isPresent())throw new ResponseStatusException(HttpStatus.CONFLICT,"Inventory already exists");return dto(inventories.save(new Inventory(req.productId(),req.availableQuantity())));}
+ @Transactional(readOnly=true) public Response get(Long id){return dto(inventories.findByProductId(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Inventory not found")));}
+ @Transactional public Response reserve(ReservationRequest req){var old=reservations.findByOrderId(req.orderId()); if(old.isPresent()){if(old.get().getStatus().equals("RESERVED"))return get(req.productId());throw new ResponseStatusException(HttpStatus.CONFLICT,"Reservation already released");}
+ Inventory i=inventories.findByProductId(req.productId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Inventory not found")); if(i.getAvailableQuantity()<req.quantity())throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient inventory");
+ i.setAvailableQuantity(i.getAvailableQuantity()-req.quantity());i.setReservedQuantity(i.getReservedQuantity()+req.quantity()); inventories.save(i);reservations.save(new InventoryReservation(req.orderId(),req.productId(),req.quantity()));return dto(i);}
+ @Transactional public Response release(Long orderId){InventoryReservation r=reservations.findByOrderId(orderId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Reservation not found")); if(r.getStatus().equals("RELEASED"))return get(r.getProductId()); Inventory i=inventories.findByProductId(r.getProductId()).orElseThrow();i.setAvailableQuantity(i.getAvailableQuantity()+r.getQuantity());i.setReservedQuantity(i.getReservedQuantity()-r.getQuantity());r.setStatus("RELEASED");inventories.save(i);reservations.save(r);return dto(i);}
+ private Response dto(Inventory i){return new Response(i.getProductId(),i.getAvailableQuantity(),i.getReservedQuantity());}
+}

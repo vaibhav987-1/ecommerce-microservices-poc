@@ -1,0 +1,12 @@
+target/
+.idea/
+*.iml
+*.ipr
+*.iws
+
+logs/
+*.log
+
+out/
+
+.vscode/
